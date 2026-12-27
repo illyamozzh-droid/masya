@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.0
+// @version      1.0.1
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов (Windows + Android Tab A9+ / OnePlus 12, Meet/Zoom) с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
-// @require      https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js
-// @require      https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/loaders/GLTFLoader.js
+// @require      https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js
+// @require      https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -214,7 +214,8 @@
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr));
   renderer.setSize(CONFIG.sizePx, CONFIG.sizePx, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  else renderer.outputEncoding = THREE.sRGBEncoding;
 
   // Мягкий свет без тяжёлых теней (идеально для гладкой шерсти и Tab A9+)
   scene.add(new THREE.HemisphereLight(0xfffaf3, 0xd9b89c, 1.55));
