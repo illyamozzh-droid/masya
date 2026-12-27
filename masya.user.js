@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.2
+// @version      1.0.3
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов (Windows + Android Tab A9+ / OnePlus 12, Meet/Zoom) с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
@@ -38,7 +38,7 @@
     deviceId: 'tab-a9', // на телефоне поставь 'oneplus-12', на ПК — 'pc'
 
     // Визуал и производительность (по умолчанию честные 60 FPS!)
-    sizePx: 150,         // размер виджета Маси на экране (px)
+    sizePx: 240,         // размер виджета Маси на экране (px)
     targetFps: 60,       // 60 (плавно) или 30 (Эко-режим на долгий созвон)
     maxDpr: 1.5,         // чётко на Tab A9+ и не греет батарею
     enabled: true,
@@ -220,7 +220,7 @@
   // =========================================================================
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 10);
-  camera.position.set(0, 0.35, 1.85);
+  camera.position.set(0, 0.28, 1.68);
   camera.lookAt(0, 0.12, 0);
 
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -230,8 +230,10 @@
   else renderer.outputEncoding = THREE.sRGBEncoding;
 
   // Мягкий свет без тяжёлых теней (идеально для гладкой шерсти и Tab A9+)
-  scene.add(new THREE.HemisphereLight(0xfffaf3, 0xd9b89c, 1.55));
-  const key = new THREE.DirectionalLight(0xffffff, 0.72);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.88;
+  scene.add(new THREE.HemisphereLight(0xf6f6f6, 0x9e958d, 0.78));
+  const key = new THREE.DirectionalLight(0xfffdf9, 0.55);
   key.position.set(1.2, 2.2, 2.4);
   scene.add(key);
 
@@ -272,7 +274,7 @@
         box.getSize(size);
         box.getCenter(center);
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 0.92 / maxDim;
+        const scale = 1.08 / maxDim;
         modelRoot.scale.setScalar(scale);
         modelRoot.position.sub(center.multiplyScalar(scale));
         modelRoot.position.y += 0.08;
@@ -313,7 +315,7 @@
   // =========================================================================
   const state = {
     x: Math.max(12, Math.min(Math.max(0, window.innerWidth - CONFIG.sizePx - 12), window.innerWidth * 0.65)),
-    y: Math.max(40, window.innerHeight - CONFIG.sizePx * 0.88),
+    y: Math.max(40, window.innerHeight - CONFIG.sizePx * 0.94),
     vx: 0,
     vy: 0,
     yaw: 0.25,
@@ -616,26 +618,26 @@
       if (state.bubbleTimer <= 0) bubbleEl.classList.remove('show');
     }
 
-    const floorY = Math.max(0, window.innerHeight - CONFIG.sizePx * 0.88);
+    const floorY = Math.max(0, window.innerHeight - CONFIG.sizePx * 0.94);
     const maxX = Math.max(0, window.innerWidth - CONFIG.sizePx);
 
     if (state.dragging) {
       const targetTilt = Math.max(-24, Math.min(24, -state.vx * 0.045));
       state.tiltDeg += (targetTilt - state.tiltDeg) * Math.min(1, dt * 11);
     } else if (!state.onGround) {
-      const prevFoot = state.y + CONFIG.sizePx * 0.88;
+      const prevFoot = state.y + CONFIG.sizePx * 0.94;
       state.vy += CONFIG.gravity * dt;
       state.x = Math.max(0, Math.min(maxX, state.x + state.vx * dt));
       state.y += state.vy * dt;
       state.tiltDeg = 0;
 
       if (state.vy > 0) {
-        const foot = state.y + CONFIG.sizePx * 0.88;
+        const foot = state.y + CONFIG.sizePx * 0.94;
         const cx = state.x + CONFIG.sizePx * 0.5;
         let landed = false;
         for (const p of state.platforms) {
           if (cx >= p.left + 10 && cx <= p.right - 10 && prevFoot <= p.top + 10 && foot >= p.top) {
-            state.y = p.top - CONFIG.sizePx * 0.88;
+            state.y = p.top - CONFIG.sizePx * 0.94;
             state.vy = 0; state.vx = 0;
             state.onGround = true; state.groundType = 'platform'; state.groundEl = p.el;
             state.squashX = 1.12; state.squashY = 0.86;
@@ -661,7 +663,7 @@
           state.onGround = false; state.groundType = 'air'; state.groundEl = null;
           setState('fall', 2.0);
         } else {
-          state.y = r.top - CONFIG.sizePx * 0.88;
+          state.y = r.top - CONFIG.sizePx * 0.94;
         }
       } else {
         state.y = floorY;
