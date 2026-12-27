@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.1
+// @version      1.0.2
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов (Windows + Android Tab A9+ / OnePlus 12, Meet/Zoom) с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
@@ -10,6 +10,8 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      raw.githubusercontent.com
 // @updateURL    https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya.user.js
 // @downloadURL  https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya.user.js
 // @run-at       document-idle
@@ -191,9 +193,19 @@
       });
       if (cached) return cached;
     }
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error('GLB fetch failed: ' + resp.status);
-    const buf = await resp.arrayBuffer();
+    const buf = await new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url,
+          responseType: 'arraybuffer',
+          onload: (r) => r.status >= 200 && r.status < 300 ? resolve(r.response) : reject(new Error('HTTP ' + r.status)),
+          onerror: () => reject(new Error('Network error')),
+        });
+      } else {
+        fetch(url).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status))).then(resolve, reject);
+      }
+    });
     if (db) {
       try {
         const tx = db.transaction('files', 'readwrite');
@@ -286,10 +298,12 @@
           actions[clip.name] = mixer.clipAction(clip);
         }
         crossFadeTo('Idle', 0.1, 1.0);
+        showBubble('♥', 1.4);
       }, (err) => {
         console.warn('[Masya 3D] GLB parse error:', err);
       });
     } catch (e) {
+      showBubble('⚠', 5.0);
       console.warn('[Masya 3D] Model load failed:', e);
     }
   }
