@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.3
+// @version      1.0.4
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов (Windows + Android Tab A9+ / OnePlus 12, Meet/Zoom) с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
@@ -30,7 +30,7 @@
   const CONFIG = {
     // Залей masya_rigged_light.glb (0.94 МБ) на GitHub raw / Cloudflare R2 / любой прямой URL
     // и вставь прямую ссылку сюда:
-    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb',
+    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=2',
 
     // Необязательно: URL Cloudflare Worker для портала (Tab A9+ ↔ OnePlus 12 ↔ ПК)
     portalWsUrl: '', // например: 'wss://masya-portal.yourname.workers.dev/ws'
@@ -38,7 +38,7 @@
     deviceId: 'tab-a9', // на телефоне поставь 'oneplus-12', на ПК — 'pc'
 
     // Визуал и производительность (по умолчанию честные 60 FPS!)
-    sizePx: 240,         // размер виджета Маси на экране (px)
+    sizePx: 195,         // размер виджета Маси на экране (px)
     targetFps: 60,       // 60 (плавно) или 30 (Эко-режим на долгий созвон)
     maxDpr: 1.5,         // чётко на Tab A9+ и не греет батарею
     enabled: true,
@@ -174,7 +174,7 @@
   function openCacheDb() {
     return new Promise((resolve) => {
       try {
-        const req = indexedDB.open('masya_3d_cache', 1);
+        const req = indexedDB.open('masya_3d_cache_v2', 1);
         req.onupgradeneeded = () => req.result.createObjectStore('files');
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -583,6 +583,8 @@
       showBubble(CONFIG.targetFps === 60 ? '60' : '30', 1.5);
     });
     GM_registerMenuCommand('Мася: Поцарапать экран', () => setState('scratch', 1.9));
+    GM_registerMenuCommand('Мася: Проверить Walk', () => { const d = Math.random()<0.5?-1:1; state.vx=d*CONFIG.walkSpeed; state.targetYaw=d>0?1.45:-1.45; setState('walk', 5.0); });
+    GM_registerMenuCommand('Мася: Проверить Sleep', () => setState('sleep', 8.0));
     GM_registerMenuCommand('Мася: Указать URL модели (.glb)', () => {
       const next = prompt('Прямая ссылка на masya_rigged_light.glb:', CONFIG.glbUrl);
       if (next && next.trim()) {
@@ -697,8 +699,8 @@
       if (bones.head && state.name === 'idle') {
         const dx = (state.pointerX - (state.x + CONFIG.sizePx * 0.5)) / 420;
         const dy = (state.pointerY - (state.y + CONFIG.sizePx * 0.4)) / 420;
-        bones.head.rotation.y += Math.max(-0.35, Math.min(0.35, dx)) * 0.15;
-        bones.head.rotation.x += Math.max(-0.22, Math.min(0.22, dy)) * 0.12;
+        // Gentle non-compounding look nudge (does not accumulate drift!)
+        bones.head.rotation.y = Math.max(-0.4, Math.min(0.4, bones.head.rotation.y * 0.92 + dx * 0.08));
       }
     }
 
