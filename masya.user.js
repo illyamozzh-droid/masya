@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.4
-// @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов (Windows + Android Tab A9+ / OnePlus 12, Meet/Zoom) с 4-й стеной, царапинами на стекле и порталом между устройствами.
+// @version      1.0.5
+// @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
 // @require      https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js
@@ -25,25 +25,19 @@
   window.__MASYA_3D_ACTIVE__ = true;
 
   // =========================================================================
-  // 1. НАСТРОЙКИ (ВСТАВЬ СЮДА URL ТВОЕГО masya_rigged_light.glb!)
+  // 1. НАСТРОЙКИ
   // =========================================================================
   const CONFIG = {
-    // Залей masya_rigged_light.glb (0.94 МБ) на GitHub raw / Cloudflare R2 / любой прямой URL
-    // и вставь прямую ссылку сюда:
     glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=2',
-
-    // Необязательно: URL Cloudflare Worker для портала (Tab A9+ ↔ OnePlus 12 ↔ ПК)
-    portalWsUrl: '', // например: 'wss://masya-portal.yourname.workers.dev/ws'
+    portalWsUrl: '',
     portalToken: '',
-    deviceId: 'tab-a9', // на телефоне поставь 'oneplus-12', на ПК — 'pc'
+    deviceId: 'tab-a9',
 
-    // Визуал и производительность (по умолчанию честные 60 FPS!)
-    sizePx: 195,         // размер виджета Маси на экране (px)
-    targetFps: 60,       // 60 (плавно) или 30 (Эко-режим на долгий созвон)
-    maxDpr: 1.5,         // чётко на Tab A9+ и не греет батарею
+    sizePx: 210,         // размер холста (с запасом, чтобы лапы и хвост НИКОГДА не обрезались!)
+    targetFps: 60,       // 60 (плавно) или 30 (Эко-режим)
+    maxDpr: 1.5,
     enabled: true,
 
-    // Физика
     gravity: 1450,
     walkSpeed: 68,
     runSpeed: 210,
@@ -118,7 +112,7 @@
     .bubble {
       position: absolute;
       left: 50%;
-      top: -6px;
+      top: 4px;
       transform: translateX(-50%) scale(0.9);
       font-size: 18px;
       opacity: 0;
@@ -126,7 +120,7 @@
       transition: opacity 0.2s ease, transform 0.35s ease;
       text-shadow: 0 1px 3px rgba(0,0,0,0.3);
     }
-    .bubble.show { opacity: 1; transform: translateX(-50%) translateY(-10px) scale(1.08); }
+    .bubble.show { opacity: 1; transform: translateX(-50%) translateY(-8px) scale(1.08); }
   `;
   shadow.appendChild(style);
 
@@ -149,7 +143,6 @@
   bubbleEl.className = 'bubble';
   catBox.appendChild(bubbleEl);
 
-  // Царапины на «стекле» (4-я стена)
   function spawnGlassScratches(cx, cy) {
     const baseAngle = -14 + Math.random() * 28;
     for (let i = 0; i < 4; i++) {
@@ -161,15 +154,13 @@
       s.style.height = `${h}px`;
       s.style.transform = `rotate(${baseAngle + (Math.random() - 0.5) * 5}deg)`;
       scratchLayer.appendChild(s);
-      requestAnimationFrame(() => {
-        s.style.opacity = '0';
-      });
+      requestAnimationFrame(() => { s.style.opacity = '0'; });
       setTimeout(() => s.remove(), 6500);
     }
   }
 
   // =========================================================================
-  // 3. КЭШИРОВАНИЕ .GLB В INDEXEDDB (ОДИН РАЗ НА ВСЕ САЙТЫ)
+  // 3. КЭШИРОВАНИЕ .GLB В INDEXEDDB
   // =========================================================================
   function openCacheDb() {
     return new Promise((resolve) => {
@@ -216,12 +207,13 @@
   }
 
   // =========================================================================
-  // 4. THREE.JS СЦЕНА, СКЕЛЕТ (49 КОСТЕЙ) И АНИМАЦИИ (IDLE / WALK / SLEEP)
+  // 4. THREE.JS СЦЕНА, КАМЕРА (ВЕСЬ РОСТ С ЛАПАМИ!), АНИМАЦИИ
   // =========================================================================
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 10);
-  camera.position.set(0, 0.28, 1.68);
-  camera.lookAt(0, 0.12, 0);
+  // Камера дальше и смотрит ниже — все 4 лапы и хвост 100% внутри холста!
+  camera.position.set(0, 0.22, 2.28);
+  camera.lookAt(0, -0.02, 0);
 
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr));
@@ -229,11 +221,10 @@
   if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
   else renderer.outputEncoding = THREE.sRGBEncoding;
 
-  // Мягкий свет без тяжёлых теней (идеально для гладкой шерсти и Tab A9+)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.88;
-  scene.add(new THREE.HemisphereLight(0xf6f6f6, 0x9e958d, 0.78));
-  const key = new THREE.DirectionalLight(0xfffdf9, 0.55);
+  scene.add(new THREE.HemisphereLight(0xf6f6f6, 0x9e958d, 0.82));
+  const key = new THREE.DirectionalLight(0xfffdf9, 0.52);
   key.position.set(1.2, 2.2, 2.4);
   scene.add(key);
 
@@ -241,14 +232,27 @@
   let mixer = null;
   let actions = {};
   let activeAction = null;
-  let bones = { head: null, backLegs: [], tail: [] };
+  let bones = { head: null, backLegs: [] };
 
+  function findAction(clipName) {
+    if (actions[clipName]) return actions[clipName];
+    const target = clipName.toLowerCase();
+    for (const k of Object.keys(actions)) {
+      if (k.toLowerCase() === target || k.toLowerCase().includes(target)) return actions[k];
+    }
+    return actions[Object.keys(actions)[0]] || null;
+  }
+
+  // Надёжное переключение анимаций для Three.js r147 (всегда восстанавливает weight=1!)
   function crossFadeTo(clipName, fadeSec = 0.25, timeScale = 1.0) {
-    const next = actions[clipName] || actions.Idle;
+    const next = findAction(clipName);
     if (!next) return;
-    next.timeScale = timeScale;
+    next.enabled = true;
+    next.setEffectiveTimeScale(timeScale);
+    next.setEffectiveWeight(1.0);
     if (next === activeAction) return;
-    next.reset().play();
+    next.reset();
+    next.play();
     if (activeAction) {
       activeAction.crossFadeTo(next, fadeSec, false);
     }
@@ -267,28 +271,27 @@
         if (modelRoot) scene.remove(modelRoot);
         modelRoot = gltf.scene;
 
-        // Авто-центровка и нормализация масштаба
         const box = new THREE.Box3().setFromObject(modelRoot);
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
         box.getSize(size);
         box.getCenter(center);
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 1.08 / maxDim;
+        // Нормализация с запасом по краям (лапы и хвост не обрезаются)
+        const scale = 0.96 / maxDim;
         modelRoot.scale.setScalar(scale);
-        modelRoot.position.sub(center.multiplyScalar(scale));
-        modelRoot.position.y += 0.08;
+        modelRoot.position.set(
+          -center.x * scale,
+          -box.min.y * scale - 0.36, // ставим лапы ровно в нижнюю четверть кадра!
+          -center.z * scale
+        );
 
-        // Собираем ключевые кости для процедурной мимики и правки задних лап
-        bones = { head: null, backLegs: [], tail: [] };
+        bones = { head: null, backLegs: [] };
         modelRoot.traverse((obj) => {
           if (!obj.isBone) return;
           if (obj.name === 'Head') bones.head = obj;
           if (obj.name.startsWith('Back_Leg_Upper') || obj.name.startsWith('Back_Leg_Lower')) {
             bones.backLegs.push(obj);
-          }
-          if (obj.name.startsWith('Tail_Base') || obj.name.startsWith('Tail_Mid')) {
-            bones.tail.push(obj);
           }
         });
 
@@ -297,11 +300,17 @@
         mixer = new THREE.AnimationMixer(modelRoot);
         actions = {};
         for (const clip of gltf.animations || []) {
-          actions[clip.name] = mixer.clipAction(clip);
+          const act = mixer.clipAction(clip);
+          act.setLoop(THREE.LoopRepeat, Infinity);
+          act.clampWhenFinished = false;
+          actions[clip.name] = act;
         }
+        console.log('[Masya 3D] Loaded clips:', Object.keys(actions));
+        activeAction = null;
         crossFadeTo('Idle', 0.1, 1.0);
         showBubble('♥', 1.4);
       }, (err) => {
+        showBubble('⚠', 5.0);
         console.warn('[Masya 3D] GLB parse error:', err);
       });
     } catch (e) {
@@ -311,16 +320,16 @@
   }
 
   // =========================================================================
-  // 5. ФИЗИКА, ПОВЕДЕНИЕ КОШКИ И 4-Я СТЕНА
+  // 5. ФИЗИКА, ПОВЕДЕНИЕ И 4-Я СТЕНА
   // =========================================================================
   const state = {
     x: Math.max(12, Math.min(Math.max(0, window.innerWidth - CONFIG.sizePx - 12), window.innerWidth * 0.65)),
-    y: Math.max(40, window.innerHeight - CONFIG.sizePx * 0.94),
+    y: Math.max(40, window.innerHeight - CONFIG.sizePx),
     vx: 0,
     vy: 0,
     yaw: 0.25,
     targetYaw: 0.25,
-    name: 'idle', // idle | sleep | walk | run | jump | fall | drag | scratch
+    name: 'idle',
     timer: 4.5,
     onGround: true,
     groundType: 'floor',
@@ -339,7 +348,6 @@
     platforms: [],
     lastScan: 0,
     bubbleTimer: 0,
-    annoyed: 0,
   };
 
   function showBubble(sym, sec = 1.6) {
@@ -375,15 +383,16 @@
       crossFadeTo('Idle', 0.25, 1.0);
     } else if (next === 'sleep') {
       state.vx = 0;
-      crossFadeTo('Sleep', 0.45, 0.9);
-      showBubble('zZ', 2.2);
+      state.targetYaw = 0.75; // чуть вполоборота, чтобы было красиво видно спящую позу!
+      crossFadeTo('Sleep', 0.45, 1.0);
+      showBubble('zZ', 2.4);
     } else if (next === 'walk') {
       crossFadeTo('Walk', 0.22, 1.0);
     } else if (next === 'run') {
-      crossFadeTo('Walk', 0.16, 2.05); // тыгыдык!
+      crossFadeTo('Walk', 0.16, 2.05);
     } else if (next === 'scratch') {
       state.vx = 0;
-      state.targetYaw = 0.0; // смотрит прямо на тебя через стекло
+      state.targetYaw = 0.0;
       crossFadeTo('Idle', 0.2, 1.25);
       showBubble('💢', 1.2);
       setTimeout(() => spawnGlassScratches(state.x + CONFIG.sizePx * 0.5, state.y + CONFIG.sizePx * 0.42), 260);
@@ -421,7 +430,6 @@
     }
   }
 
-  // Перетаскивание за шкирку (мышь + Android тач)
   catBox.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -452,7 +460,7 @@
     state.lastPt = now;
     const maxX = Math.max(0, window.innerWidth - CONFIG.sizePx);
     state.x = Math.max(0, Math.min(maxX, e.clientX - state.dragOffsetX));
-    state.y = Math.max(0, Math.min(window.innerHeight - CONFIG.sizePx * 0.85, e.clientY - state.dragOffsetY));
+    state.y = Math.max(0, Math.min(window.innerHeight - CONFIG.sizePx, e.clientY - state.dragOffsetY));
   });
 
   function endDrag(e) {
@@ -464,11 +472,7 @@
     state.tiltDeg = 0;
     state.vx = Math.max(-260, Math.min(260, state.vx * 0.32));
     setState('fall', 2.0);
-    // Если долго таскали — обижается и убегает!
-    if (heldMs > 1800) {
-      state.annoyed = Math.min(1, state.annoyed + 0.4);
-      showBubble('!', 1.2);
-    }
+    if (heldMs > 1800) showBubble('!', 1.2);
   }
   catBox.addEventListener('pointerup', endDrag);
   catBox.addEventListener('pointercancel', endDrag);
@@ -478,7 +482,6 @@
     state.pointerY = e.clientY;
   }, { passive: true });
 
-  // Выпрыгивает с края экрана при возвращении на вкладку!
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || !CONFIG.enabled) return;
     const fromLeft = Math.random() < 0.5;
@@ -493,7 +496,6 @@
     setState('jump', 1.2);
   });
 
-  // Скролл-инерция
   let lastScrollY = window.scrollY;
   window.addEventListener('scroll', () => {
     const sy = window.scrollY;
@@ -511,12 +513,10 @@
     scanPlatforms(false);
   }, { passive: true });
 
-  // Отвязанное событие masya:react (наглый характер: иногда игнорирует!)
   window.addEventListener('masya:react', (e) => {
     const type = e?.detail?.type || 'pet';
     if (!CONFIG.enabled || state.dragging) return;
     if (type === 'pet' && Math.random() < 0.22) {
-      // Демонстративно отворачивается спиной!
       state.targetYaw = Math.PI;
       setState('idle', 3.5);
       showBubble('😒', 1.5);
@@ -538,39 +538,6 @@
     }
   });
 
-  // =========================================================================
-  // 6. ПОРТАЛ МЕЖДУ УСТРОЙСТВАМИ (CLOUDFLARE WORKER WEBSOCKET)
-  // =========================================================================
-  let ws = null;
-  function connectPortal() {
-    if (!CONFIG.portalWsUrl) return;
-    try {
-      const u = `${CONFIG.portalWsUrl}?device=${encodeURIComponent(CONFIG.deviceId)}&token=${encodeURIComponent(CONFIG.portalToken)}`;
-      ws = new WebSocket(u);
-      ws.onmessage = (ev) => {
-        let msg;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        if (msg.type === 'enter') {
-          const fromLeft = msg.side === 'left';
-          state.x = fromLeft ? 0 : Math.max(0, window.innerWidth - CONFIG.sizePx);
-          state.y = Math.max(40, window.innerHeight * (msg.yRatio || 0.72));
-          state.vx = fromLeft ? (msg.speed || 180) : -(msg.speed || 180);
-          state.vy = -260;
-          state.onGround = false;
-          state.groundType = 'air';
-          state.targetYaw = fromLeft ? 1.45 : -1.45;
-          setState('run', 1.5);
-        } else if (msg.type === 'react') {
-          window.dispatchEvent(new CustomEvent('masya:react', { detail: msg.detail || { type: 'pet' } }));
-        }
-      };
-      ws.onclose = () => setTimeout(connectPortal, 5000);
-    } catch (_) {}
-  }
-
-  // =========================================================================
-  // 7. МЕНЮ TAMPERMONKEY
-  // =========================================================================
   if (typeof GM_registerMenuCommand === 'function') {
     GM_registerMenuCommand('Мася: Показать / Скрыть', () => {
       CONFIG.enabled = !CONFIG.enabled;
@@ -583,7 +550,12 @@
       showBubble(CONFIG.targetFps === 60 ? '60' : '30', 1.5);
     });
     GM_registerMenuCommand('Мася: Поцарапать экран', () => setState('scratch', 1.9));
-    GM_registerMenuCommand('Мася: Проверить Walk', () => { const d = Math.random()<0.5?-1:1; state.vx=d*CONFIG.walkSpeed; state.targetYaw=d>0?1.45:-1.45; setState('walk', 5.0); });
+    GM_registerMenuCommand('Мася: Проверить Walk', () => {
+      const d = Math.random() < 0.5 ? -1 : 1;
+      state.vx = d * CONFIG.walkSpeed;
+      state.targetYaw = d > 0 ? 1.45 : -1.45;
+      setState('walk', 5.0);
+    });
     GM_registerMenuCommand('Мася: Проверить Sleep', () => setState('sleep', 8.0));
     GM_registerMenuCommand('Мася: Указать URL модели (.glb)', () => {
       const next = prompt('Прямая ссылка на masya_rigged_light.glb:', CONFIG.glbUrl);
@@ -595,9 +567,6 @@
     });
   }
 
-  // =========================================================================
-  // 8. ГЛАВНЫЙ ЦИКЛ (60 FPS / 30 FPS ECO / 0 FPS В ФОНЕ)
-  // =========================================================================
   let lastTs = performance.now();
   let lastRenderTs = 0;
 
@@ -608,38 +577,41 @@
       return;
     }
 
+    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+
+    // ВСЕГДА обновляем AnimationMixer до троттлинга рендера, чтобы анимации никогда не замирали!
+    if (mixer) mixer.update(dt);
+
     const minFrameMs = state.name === 'sleep' ? 45 : (1000 / CONFIG.targetFps);
     if (ts - lastRenderTs < minFrameMs) return;
     lastRenderTs = ts;
-
-    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
-    lastTs = ts;
 
     if (state.bubbleTimer > 0) {
       state.bubbleTimer -= dt;
       if (state.bubbleTimer <= 0) bubbleEl.classList.remove('show');
     }
 
-    const floorY = Math.max(0, window.innerHeight - CONFIG.sizePx * 0.94);
+    const floorY = Math.max(0, window.innerHeight - CONFIG.sizePx);
     const maxX = Math.max(0, window.innerWidth - CONFIG.sizePx);
 
     if (state.dragging) {
       const targetTilt = Math.max(-24, Math.min(24, -state.vx * 0.045));
       state.tiltDeg += (targetTilt - state.tiltDeg) * Math.min(1, dt * 11);
     } else if (!state.onGround) {
-      const prevFoot = state.y + CONFIG.sizePx * 0.94;
+      const prevFoot = state.y + CONFIG.sizePx;
       state.vy += CONFIG.gravity * dt;
       state.x = Math.max(0, Math.min(maxX, state.x + state.vx * dt));
       state.y += state.vy * dt;
       state.tiltDeg = 0;
 
       if (state.vy > 0) {
-        const foot = state.y + CONFIG.sizePx * 0.94;
+        const foot = state.y + CONFIG.sizePx;
         const cx = state.x + CONFIG.sizePx * 0.5;
         let landed = false;
         for (const p of state.platforms) {
           if (cx >= p.left + 10 && cx <= p.right - 10 && prevFoot <= p.top + 10 && foot >= p.top) {
-            state.y = p.top - CONFIG.sizePx * 0.94;
+            state.y = p.top - CONFIG.sizePx;
             state.vy = 0; state.vx = 0;
             state.onGround = true; state.groundType = 'platform'; state.groundEl = p.el;
             state.squashX = 1.12; state.squashY = 0.86;
@@ -665,7 +637,7 @@
           state.onGround = false; state.groundType = 'air'; state.groundEl = null;
           setState('fall', 2.0);
         } else {
-          state.y = r.top - CONFIG.sizePx * 0.94;
+          state.y = r.top - CONFIG.sizePx;
         }
       } else {
         state.y = floorY;
@@ -687,20 +659,14 @@
     state.squashY += (1 - state.squashY) * Math.min(1, dt * 10);
     state.yaw += (state.targetYaw - state.yaw) * Math.min(1, dt * 7);
 
-    // Обновляем реальные кости (49 шт.)
-    if (mixer) mixer.update(dt);
     if (modelRoot) {
       modelRoot.rotation.y = state.yaw;
-      // Мягко сглаживаем излишний изгиб задних лап из авто-рига
       for (const b of bones.backLegs) {
         b.rotation.z = Math.max(-0.35, Math.min(0.35, b.rotation.z));
       }
-      // В покое голова слегка следит за курсором/пальцем
       if (bones.head && state.name === 'idle') {
         const dx = (state.pointerX - (state.x + CONFIG.sizePx * 0.5)) / 420;
-        const dy = (state.pointerY - (state.y + CONFIG.sizePx * 0.4)) / 420;
-        // Gentle non-compounding look nudge (does not accumulate drift!)
-        bones.head.rotation.y = Math.max(-0.4, Math.min(0.4, bones.head.rotation.y * 0.92 + dx * 0.08));
+        bones.head.rotation.y = Math.max(-0.35, Math.min(0.35, bones.head.rotation.y * 0.9 + dx * 0.1));
       }
     }
 
@@ -712,6 +678,5 @@
   host.style.display = CONFIG.enabled ? '' : 'none';
   scanPlatforms(true);
   loadMasyaModel(CONFIG.glbUrl);
-  connectPortal();
   requestAnimationFrame(tick);
 })();
