@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.2.0
+// @version      1.2.2
 // @description  Настоящая 3D-кошка «Мася» (49 костей): реальные кошачьи цепочки поведения (кружит перед сном, поворачивает нос перед шагом, прицеливается перед прыжком, обижается после таскания), захват за шкирку костями и 4-я стена (царапины на стекле, выпрыгивание на смене вкладок).
 // @author       Masya Project
 // @match        *://*/*
@@ -28,7 +28,7 @@
   // 1. НАСТРОЙКИ (РАЗМЕР 300×210 СОХРАНЁН — ПОЛЬЗОВАТЕЛЮ ПОНРАВИЛСЯ!)
   // =========================================================================
   const CONFIG = {
-    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=4',
+    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=5',
     widthPx: 300,
     heightPx: 210,
     targetFps: 60,
@@ -160,7 +160,7 @@
   function openCacheDb() {
     return new Promise((resolve) => {
       try {
-        const req = indexedDB.open('masya_3d_cache_v4', 1);
+        const req = indexedDB.open('masya_3d_cache_v5', 1);
         req.onupgradeneeded = () => req.result.createObjectStore('files');
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -369,10 +369,9 @@
     wigglePhase: 0,
   };
 
-  function showBubble(sym, sec = 1.6) {
-    bubbleEl.textContent = sym;
-    bubbleEl.classList.add('show');
-    state.bubbleTimer = sec;
+  function showBubble() {
+    // Без смайликов поверх кошки — как в реальной жизни
+    bubbleEl.classList.remove('show');
   }
 
   function scanPlatforms(force = false) {
@@ -504,6 +503,7 @@
   }
 
   // Перетаскивание ЗА ШКИРКУ (кости реально провисают вниз и качаются!)
+  catBox.addEventListener('contextmenu', (e) => e.preventDefault());
   catBox.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -785,17 +785,20 @@
 
       // РЕАЛЬНАЯ ПОЗА ЗА ШКИРКУ НА КОСТЯХ (49 костей)!
       if (state.dragging) {
-        const swing = Math.max(-0.4, Math.min(0.4, -state.vx * 0.0012));
-        if (bones.spine1) bones.spine1.rotation.x += 0.35;
-        if (bones.head) bones.head.rotation.x -= 0.18;
-        if (bones.frontUpperL) bones.frontUpperL.rotation.x = 0.65 + swing;
-        if (bones.frontUpperR) bones.frontUpperR.rotation.x = 0.65 + swing;
-        if (bones.backUpperL) bones.backUpperL.rotation.x = 0.55 - swing * 0.8;
-        if (bones.backUpperR) bones.backUpperR.rotation.x = 0.55 - swing * 0.8;
-        if (bones.tailBase) bones.tailBase.rotation.x = -0.75; // хвост поджат вниз
-      } else if (bones.head && (state.name === 'idle' || state.name === 'wake_up' || state.name === 'sniff')) {
+        // Фиксированный наклон тела (БЕЗ +=, чтобы не закручивало в крендель!)
+        const swing = Math.max(-0.22, Math.min(0.22, -state.vx * 0.0008));
+        modelRoot.rotation.x = 0.22;
+        if (bones.frontUpperL) bones.frontUpperL.rotation.x = 0.42 + swing;
+        if (bones.frontUpperR) bones.frontUpperR.rotation.x = 0.42 + swing;
+        if (bones.backUpperL) bones.backUpperL.rotation.x = 0.36 - swing * 0.7;
+        if (bones.backUpperR) bones.backUpperR.rotation.x = 0.36 - swing * 0.7;
+        if (bones.tailBase) bones.tailBase.rotation.x = -0.45;
+      } else {
+        modelRoot.rotation.x *= 0.85;
+        if (bones.head && (state.name === 'idle' || state.name === 'wake_up' || state.name === 'sniff')) {
         const dx = (state.pointerX - (state.x + CONFIG.widthPx * 0.5)) / 420;
         bones.head.rotation.y = Math.max(-0.42, Math.min(0.42, bones.head.rotation.y * 0.88 + dx * 0.12));
+        }
       }
     }
 
