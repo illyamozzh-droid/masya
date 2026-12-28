@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.6
+// @version      1.0.7
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
@@ -28,7 +28,7 @@
   // 1. НАСТРОЙКИ
   // =========================================================================
   const CONFIG = {
-    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=3',
+    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=4',
     portalWsUrl: '',
     portalToken: '',
     deviceId: 'tab-a9',
@@ -165,7 +165,7 @@
   function openCacheDb() {
     return new Promise((resolve) => {
       try {
-        const req = indexedDB.open('masya_3d_cache_v3', 1);
+        const req = indexedDB.open('masya_3d_cache_v4', 1);
         req.onupgradeneeded = () => req.result.createObjectStore('files');
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
