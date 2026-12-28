@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.8
-// @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов с 4-й стеной, царапинами на стекле и порталом между устройствами.
+// @version      1.1.0
+// @description  Настоящая 3D-кошка «Мася» (49 костей, Idle/Walk/Sleep) без обрезки морды/хвоста, с привязанной скоростью шага, приседом перед прыжком, 4-й стеной и кэшем IndexedDB.
 // @author       Masya Project
 // @match        *://*/*
 // @require      https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js
@@ -25,23 +25,26 @@
   window.__MASYA_3D_ACTIVE__ = true;
 
   // =========================================================================
-  // 1. НАСТРОЙКИ
+  // 1. НАСТРОЙКИ ДВИЖКА МАСИ
   // =========================================================================
   const CONFIG = {
     glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=4',
-    portalWsUrl: '',
-    portalToken: '',
-    deviceId: 'tab-a9',
 
-    sizePx: 225,         // размер холста (с запасом, чтобы лапы и хвост НИКОГДА не обрезались!)
+    // Широкий холст — морда и хвост НИКОГДА не режутся в профиль!
+    heightPx: 210,
+    widthPx: 300,
     targetFps: 60,       // 60 (плавно) или 30 (Эко-режим)
     maxDpr: 2.0,
     enabled: true,
 
-    gravity: 1450,
-    walkSpeed: 68,
-    runSpeed: 210,
-    jumpVelocity: -520,
+    // Физика кошки (подогнана под длину шага клипа Walk!)
+    gravity: 1520,
+    walkSpeed: 112,      // px/s при Walk timeScale = 1.0 (без скольжения по льду)
+    runSpeed: 215,       // px/s при Walk timeScale = 1.75 (тыгыдык!)
+    accel: 460,
+    friction: 700,
+    jumpVelocity: -510,
+    crouchTimeSec: 0.16, // присед перед прыжком
     scrollImpulseThresh: 22,
     surfaceScanIntervalMs: 1400,
   };
@@ -59,12 +62,9 @@
 
   CONFIG.enabled = Store.get('enabled', CONFIG.enabled);
   CONFIG.targetFps = Store.get('fps', CONFIG.targetFps);
-  // Всегда тянем актуальную версию модели с ?v=4 (если пользователь не задал другой домен)
-  const savedGlb = Store.get('glbUrl', '');
-  if (savedGlb && !savedGlb.includes('illyamozzh-droid/masya')) CONFIG.glbUrl = savedGlb;
 
   // =========================================================================
-  // 2. SHADOW DOM: СЛОЙ КОШКИ + СЛОЙ ЦАРАПИН НА «СТЕКЛЕ»
+  // 2. SHADOW DOM: КОШКА + ЦАРАПИНЫ НА «СТЕКЛЕ»
   // =========================================================================
   const host = document.createElement('div');
   host.id = 'masya-3d-host';
@@ -80,10 +80,10 @@
     .scratch {
       position: fixed;
       width: 3px;
-      background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.78), rgba(255,255,255,0.22), rgba(255,255,255,0));
+      background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.82), rgba(255,255,255,0.22), rgba(255,255,255,0));
       border-radius: 99px;
       filter: drop-shadow(0 0 2px rgba(60,31,17,0.35));
-      opacity: 0.9;
+      opacity: 0.92;
       transition: opacity 6s ease-out;
       transform-origin: top center;
     }
@@ -91,15 +91,15 @@
       position: fixed;
       left: 0;
       top: 0;
-      width: ${CONFIG.sizePx}px;
-      height: ${CONFIG.sizePx}px;
+      width: ${CONFIG.widthPx}px;
+      height: ${CONFIG.heightPx}px;
       pointer-events: auto;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
       cursor: grab;
       will-change: transform;
-      transform-origin: 50% 85%;
+      transform-origin: 50% 88%;
     }
     .masya-box.dragging {
       cursor: grabbing;
@@ -114,7 +114,7 @@
     .bubble {
       position: absolute;
       left: 50%;
-      top: 4px;
+      top: 6px;
       transform: translateX(-50%) scale(0.9);
       font-size: 18px;
       opacity: 0;
@@ -162,7 +162,7 @@
   }
 
   // =========================================================================
-  // 3. КЭШИРОВАНИЕ .GLB В INDEXEDDB
+  // 3. КЭШ .GLB В INDEXEDDB
   // =========================================================================
   function openCacheDb() {
     return new Promise((resolve) => {
@@ -209,24 +209,24 @@
   }
 
   // =========================================================================
-  // 4. THREE.JS СЦЕНА, КАМЕРА (ВЕСЬ РОСТ С ЛАПАМИ!), АНИМАЦИИ
+  // 4. THREE.JS СЦЕНА (ШИРОКАЯ КАМЕРА БЕЗ ОБРЕЗКИ!)
   // =========================================================================
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 10);
-  // Камера дальше и смотрит ниже — все 4 лапы и хвост 100% внутри холста!
-  camera.position.set(0, 0.20, 1.78);
-  camera.lookAt(0, -0.02, 0);
+  const aspect = CONFIG.widthPx / CONFIG.heightPx;
+  const camera = new THREE.PerspectiveCamera(34, aspect, 0.05, 10);
+  camera.position.set(0, 0.24, 2.52);
+  camera.lookAt(0, 0.02, 0);
 
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr));
-  renderer.setSize(CONFIG.sizePx, CONFIG.sizePx, false);
+  renderer.setSize(CONFIG.widthPx, CONFIG.heightPx, false);
   if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
   else renderer.outputEncoding = THREE.sRGBEncoding;
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.88;
-  scene.add(new THREE.HemisphereLight(0xf6f6f6, 0x9e958d, 0.82));
-  const key = new THREE.DirectionalLight(0xfffdf9, 0.52);
+  scene.add(new THREE.HemisphereLight(0xf6f6f6, 0x9e958d, 0.84));
+  const key = new THREE.DirectionalLight(0xfffdf9, 0.50);
   key.position.set(1.2, 2.2, 2.4);
   scene.add(key);
 
@@ -234,7 +234,7 @@
   let mixer = null;
   let actions = {};
   let activeAction = null;
-  let bones = { head: null, backLegs: [] };
+  let headBone = null;
 
   function findAction(clipName) {
     if (actions[clipName]) return actions[clipName];
@@ -245,7 +245,6 @@
     return actions[Object.keys(actions)[0]] || null;
   }
 
-  // Надёжное переключение анимаций для Three.js r147 (всегда восстанавливает weight=1!)
   function crossFadeTo(clipName, fadeSec = 0.25, timeScale = 1.0) {
     const next = findAction(clipName);
     if (!next) return;
@@ -253,19 +252,12 @@
     next.setEffectiveTimeScale(timeScale);
     next.setEffectiveWeight(1.0);
     if (next === activeAction) return;
-    next.reset();
-    next.play();
-    if (activeAction) {
-      activeAction.crossFadeTo(next, fadeSec, false);
-    }
+    next.reset().play();
+    if (activeAction) activeAction.crossFadeTo(next, fadeSec, false);
     activeAction = next;
   }
 
   async function loadMasyaModel(url) {
-    if (!url || url.includes('YOUR_USER/YOUR_REPO')) {
-      showBubble('⚙', 4.0);
-      return;
-    }
     try {
       const buf = await fetchGlbWithCache(url);
       const loader = new THREE.GLTFLoader();
@@ -279,26 +271,18 @@
         box.getSize(size);
         box.getCenter(center);
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        // Нормализация с запасом по краям (лапы и хвост не обрезаются)
-        const scale = 1.12 / maxDim;
+        const scale = 0.94 / maxDim;
         modelRoot.scale.setScalar(scale);
         modelRoot.position.set(
           -center.x * scale,
-          -box.min.y * scale - 0.36, // ставим лапы ровно в нижнюю четверть кадра!
+          -box.min.y * scale - 0.36,
           -center.z * scale
         );
 
-        bones = { head: null, backLegs: [] };
-        modelRoot.traverse((obj) => {
-          if (!obj.isBone) return;
-          if (obj.name === 'Head') bones.head = obj;
-          if (obj.name.startsWith('Back_Leg_Upper') || obj.name.startsWith('Back_Leg_Lower')) {
-            bones.backLegs.push(obj);
-          }
-        });
-
+        headBone = null;
         const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
         modelRoot.traverse((o) => {
+          if (o.isBone && o.name === 'Head') headBone = o;
           if (o.isMesh && o.material && o.material.map) {
             o.material.map.anisotropy = maxAniso;
             o.material.map.minFilter = THREE.LinearFilter;
@@ -307,6 +291,7 @@
             o.material.map.needsUpdate = true;
           }
         });
+
         scene.add(modelRoot);
 
         mixer = new THREE.AnimationMixer(modelRoot);
@@ -314,13 +299,11 @@
         for (const clip of gltf.animations || []) {
           const act = mixer.clipAction(clip);
           act.setLoop(THREE.LoopRepeat, Infinity);
-          act.clampWhenFinished = false;
           actions[clip.name] = act;
         }
-        console.log('[Masya 3D] Loaded clips:', Object.keys(actions));
         activeAction = null;
         crossFadeTo('Idle', 0.1, 1.0);
-        showBubble('♥', 1.4);
+        showBubble('♥', 1.3);
       }, (err) => {
         showBubble('⚠', 5.0);
         console.warn('[Masya 3D] GLB parse error:', err);
@@ -332,17 +315,19 @@
   }
 
   // =========================================================================
-  // 5. ФИЗИКА, ПОВЕДЕНИЕ И 4-Я СТЕНА
+  // 5. ФИЗИКА КОШКИ И ПОВЕДЕНИЕ (ПРИСЕД, ПРЫЖОК, ХОДЬБА БЕЗ «ЛЬДА», 4-Я СТЕНА)
   // =========================================================================
   const state = {
-    x: Math.max(12, Math.min(Math.max(0, window.innerWidth - CONFIG.sizePx - 12), window.innerWidth * 0.65)),
-    y: Math.max(40, window.innerHeight - CONFIG.sizePx),
+    x: Math.max(0, Math.min(Math.max(0, window.innerWidth - CONFIG.widthPx), window.innerWidth * 0.55)),
+    y: Math.max(20, window.innerHeight - CONFIG.heightPx),
     vx: 0,
+    targetVx: 0,
     vy: 0,
     yaw: 0.25,
     targetYaw: 0.25,
-    name: 'idle',
-    timer: 4.5,
+    name: 'idle', // idle | sleep | walk | run | crouch | jump | fall | drag | scratch
+    timer: 4.0,
+    pendingJump: null,
     onGround: true,
     groundType: 'floor',
     groundEl: null,
@@ -391,52 +376,58 @@
     state.name = next;
     state.timer = duration ?? (3.0 + Math.random() * 4.5);
     if (next === 'idle') {
-      state.vx = 0;
+      state.targetVx = 0;
       crossFadeTo('Idle', 0.25, 1.0);
     } else if (next === 'sleep') {
-      state.vx = 0;
-      state.targetYaw = 0.75; // чуть вполоборота, чтобы было красиво видно спящую позу!
+      state.targetVx = 0;
+      state.targetYaw = 0.75;
       crossFadeTo('Sleep', 0.45, 1.0);
       showBubble('zZ', 2.4);
     } else if (next === 'walk') {
       crossFadeTo('Walk', 0.22, 1.0);
     } else if (next === 'run') {
-      crossFadeTo('Walk', 0.16, 2.05);
-    } else if (next === 'scratch') {
+      crossFadeTo('Walk', 0.16, 1.75);
+    } else if (next === 'crouch') {
+      state.targetVx = 0;
       state.vx = 0;
+      state.squashX = 1.12;
+      state.squashY = 0.84;
+      crossFadeTo('Idle', 0.12, 0.5);
+    } else if (next === 'scratch') {
+      state.targetVx = 0;
       state.targetYaw = 0.0;
       crossFadeTo('Idle', 0.2, 1.25);
       showBubble('💢', 1.2);
-      setTimeout(() => spawnGlassScratches(state.x + CONFIG.sizePx * 0.5, state.y + CONFIG.sizePx * 0.42), 260);
+      setTimeout(() => spawnGlassScratches(state.x + CONFIG.widthPx * 0.5, state.y + CONFIG.heightPx * 0.45), 260);
     }
+  }
+
+  function startJump(dirOverride) {
+    const dir = dirOverride ?? (Math.random() < 0.5 ? -1 : 1);
+    state.targetYaw = dir > 0 ? 1.45 : -1.45;
+    state.pendingJump = { vx: dir * 135, vy: CONFIG.jumpVelocity };
+    setState('crouch', CONFIG.crouchTimeSec);
   }
 
   function chooseBehavior() {
     const r = Math.random();
-    if (r < 0.42) {
+    if (r < 0.40) {
       state.targetYaw = (Math.random() - 0.5) * 0.7;
-      setState('idle', 4.5 + Math.random() * 6.0);
-    } else if (r < 0.72) {
+      setState('idle', 4.5 + Math.random() * 5.5);
+    } else if (r < 0.70) {
       setState('sleep', 8.0 + Math.random() * 10.0);
-    } else if (r < 0.86) {
+    } else if (r < 0.85) {
       const dir = Math.random() < 0.5 ? -1 : 1;
-      state.vx = dir * CONFIG.walkSpeed;
+      state.targetVx = dir * CONFIG.walkSpeed;
       state.targetYaw = dir > 0 ? 1.45 : -1.45;
-      setState('walk', 2.6 + Math.random() * 3.0);
-    } else if (r < 0.93) {
+      setState('walk', 2.8 + Math.random() * 3.0);
+    } else if (r < 0.92) {
       const dir = Math.random() < 0.5 ? -1 : 1;
-      state.vx = dir * CONFIG.runSpeed;
+      state.targetVx = dir * CONFIG.runSpeed;
       state.targetYaw = dir > 0 ? 1.5 : -1.5;
-      setState('run', 1.2 + Math.random() * 1.1);
-    } else if (r < 0.97) {
-      state.onGround = false;
-      state.groundType = 'air';
-      state.vy = CONFIG.jumpVelocity;
-      state.vx = (Math.random() < 0.5 ? -1 : 1) * 110;
-      state.targetYaw = state.vx > 0 ? 1.3 : -1.3;
-      state.squashX = 0.88;
-      state.squashY = 1.14;
-      setState('jump', 1.2);
+      setState('run', 1.4 + Math.random() * 1.1);
+    } else if (r < 0.96) {
+      startJump();
     } else {
       setState('scratch', 1.9);
     }
@@ -447,6 +438,7 @@
     e.stopPropagation();
     catBox.setPointerCapture(e.pointerId);
     state.dragging = true;
+    state.pendingJump = null;
     state.dragStartAt = performance.now();
     state.onGround = false;
     state.groundType = 'air';
@@ -456,6 +448,7 @@
     state.lastPx = e.clientX;
     state.lastPt = performance.now();
     state.vx = 0;
+    state.targetVx = 0;
     state.vy = 0;
     catBox.classList.add('dragging');
     state.targetYaw = 0.0;
@@ -470,9 +463,9 @@
     state.vx = (e.clientX - state.lastPx) / dt;
     state.lastPx = e.clientX;
     state.lastPt = now;
-    const maxX = Math.max(0, window.innerWidth - CONFIG.sizePx);
+    const maxX = Math.max(0, window.innerWidth - CONFIG.widthPx);
     state.x = Math.max(0, Math.min(maxX, e.clientX - state.dragOffsetX));
-    state.y = Math.max(0, Math.min(window.innerHeight - CONFIG.sizePx, e.clientY - state.dragOffsetY));
+    state.y = Math.max(0, Math.min(window.innerHeight - CONFIG.heightPx, e.clientY - state.dragOffsetY));
   });
 
   function endDrag(e) {
@@ -482,7 +475,7 @@
     catBox.classList.remove('dragging');
     try { catBox.releasePointerCapture(e.pointerId); } catch (_) {}
     state.tiltDeg = 0;
-    state.vx = Math.max(-260, Math.min(260, state.vx * 0.32));
+    state.vx = Math.max(-240, Math.min(240, state.vx * 0.3));
     setState('fall', 2.0);
     if (heldMs > 1800) showBubble('!', 1.2);
   }
@@ -497,14 +490,14 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || !CONFIG.enabled) return;
     const fromLeft = Math.random() < 0.5;
-    state.x = fromLeft ? 0 : Math.max(0, window.innerWidth - CONFIG.sizePx);
-    state.y = Math.max(60, window.innerHeight * 0.65);
-    state.vx = fromLeft ? 155 : -155;
-    state.vy = -310;
+    state.x = fromLeft ? 0 : Math.max(0, window.innerWidth - CONFIG.widthPx);
+    state.y = Math.max(40, window.innerHeight * 0.62);
+    state.vx = fromLeft ? 165 : -165;
+    state.vy = -300;
     state.targetYaw = fromLeft ? 1.45 : -1.45;
     state.onGround = false;
     state.groundType = 'air';
-    crossFadeTo('Walk', 0.1, 1.7);
+    crossFadeTo('Walk', 0.1, 1.5);
     setState('jump', 1.2);
   });
 
@@ -538,16 +531,11 @@
     else if (type === 'scratch') { setState('scratch', 1.9); }
     else if (type === 'run') {
       const dir = Math.random() < 0.5 ? -1 : 1;
-      state.vx = dir * CONFIG.runSpeed;
+      state.targetVx = dir * CONFIG.runSpeed;
       state.targetYaw = dir > 0 ? 1.5 : -1.5;
       setState('run', 1.8);
     } else if (type === 'sleep') { setState('sleep', 12.0); }
-    else if (type === 'jump' && state.onGround) {
-      state.onGround = false;
-      state.groundType = 'air';
-      state.vy = CONFIG.jumpVelocity;
-      setState('jump', 1.2);
-    }
+    else if (type === 'jump' && state.onGround) { startJump(); }
   });
 
   if (typeof GM_registerMenuCommand === 'function') {
@@ -564,19 +552,11 @@
     GM_registerMenuCommand('Мася: Поцарапать экран', () => setState('scratch', 1.9));
     GM_registerMenuCommand('Мася: Проверить Walk', () => {
       const d = Math.random() < 0.5 ? -1 : 1;
-      state.vx = d * CONFIG.walkSpeed;
+      state.targetVx = d * CONFIG.walkSpeed;
       state.targetYaw = d > 0 ? 1.45 : -1.45;
       setState('walk', 5.0);
     });
     GM_registerMenuCommand('Мася: Проверить Sleep', () => setState('sleep', 8.0));
-    GM_registerMenuCommand('Мася: Указать URL модели (.glb)', () => {
-      const next = prompt('Прямая ссылка на masya_rigged_light.glb:', CONFIG.glbUrl);
-      if (next && next.trim()) {
-        CONFIG.glbUrl = next.trim();
-        Store.set('glbUrl', CONFIG.glbUrl);
-        loadMasyaModel(CONFIG.glbUrl);
-      }
-    });
   }
 
   let lastTs = performance.now();
@@ -592,7 +572,6 @@
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
 
-    // ВСЕГДА обновляем AnimationMixer до троттлинга рендера, чтобы анимации никогда не замирали!
     if (mixer) mixer.update(dt);
 
     const minFrameMs = state.name === 'sleep' ? 45 : (1000 / CONFIG.targetFps);
@@ -604,38 +583,53 @@
       if (state.bubbleTimer <= 0) bubbleEl.classList.remove('show');
     }
 
-    const floorY = Math.max(0, window.innerHeight - CONFIG.sizePx);
-    const maxX = Math.max(0, window.innerWidth - CONFIG.sizePx);
+    const floorY = Math.max(0, window.innerHeight - CONFIG.heightPx);
+    const maxX = Math.max(0, window.innerWidth - CONFIG.widthPx);
 
     if (state.dragging) {
       const targetTilt = Math.max(-24, Math.min(24, -state.vx * 0.045));
       state.tiltDeg += (targetTilt - state.tiltDeg) * Math.min(1, dt * 11);
+    } else if (state.name === 'crouch') {
+      state.timer -= dt;
+      if (state.timer <= 0 && state.pendingJump) {
+        const j = state.pendingJump;
+        state.pendingJump = null;
+        state.onGround = false;
+        state.groundType = 'air';
+        state.groundEl = null;
+        state.vx = j.vx;
+        state.vy = j.vy;
+        state.squashX = 0.88;
+        state.squashY = 1.14;
+        crossFadeTo('Walk', 0.1, 0.85);
+        setState('jump', 1.2);
+      }
     } else if (!state.onGround) {
-      const prevFoot = state.y + CONFIG.sizePx;
+      const prevFoot = state.y + CONFIG.heightPx;
       state.vy += CONFIG.gravity * dt;
       state.x = Math.max(0, Math.min(maxX, state.x + state.vx * dt));
       state.y += state.vy * dt;
-      state.tiltDeg = 0;
+      state.tiltDeg = Math.max(-14, Math.min(14, state.vy * 0.025)) * (state.vx >= 0 ? -1 : 1);
 
       if (state.vy > 0) {
-        const foot = state.y + CONFIG.sizePx;
-        const cx = state.x + CONFIG.sizePx * 0.5;
+        const foot = state.y + CONFIG.heightPx;
+        const cx = state.x + CONFIG.widthPx * 0.5;
         let landed = false;
         for (const p of state.platforms) {
-          if (cx >= p.left + 10 && cx <= p.right - 10 && prevFoot <= p.top + 10 && foot >= p.top) {
-            state.y = p.top - CONFIG.sizePx;
-            state.vy = 0; state.vx = 0;
+          if (cx >= p.left + 12 && cx <= p.right - 12 && prevFoot <= p.top + 10 && foot >= p.top) {
+            state.y = p.top - CONFIG.heightPx;
+            state.vy = 0; state.vx *= 0.25; state.targetVx = 0;
             state.onGround = true; state.groundType = 'platform'; state.groundEl = p.el;
-            state.squashX = 1.12; state.squashY = 0.86;
+            state.squashX = 1.14; state.squashY = 0.84;
             setState('idle', 3.5 + Math.random() * 4.0);
             landed = true;
             break;
           }
         }
         if (!landed && state.y >= floorY) {
-          state.y = floorY; state.vy = 0; state.vx = 0;
+          state.y = floorY; state.vy = 0; state.vx *= 0.25; state.targetVx = 0;
           state.onGround = true; state.groundType = 'floor'; state.groundEl = null;
-          state.squashX = 1.12; state.squashY = 0.86;
+          state.squashX = 1.14; state.squashY = 0.84;
           setState('idle', 4.0 + Math.random() * 4.5);
         }
       }
@@ -644,21 +638,27 @@
       state.timer -= dt;
       if (state.groundType === 'platform' && state.groundEl) {
         const r = state.groundEl.getBoundingClientRect();
-        const cx = state.x + CONFIG.sizePx * 0.5;
+        const cx = state.x + CONFIG.widthPx * 0.5;
         if (r.width < 20 || cx < r.left || cx > r.right || r.top > window.innerHeight) {
           state.onGround = false; state.groundType = 'air'; state.groundEl = null;
           setState('fall', 2.0);
         } else {
-          state.y = r.top - CONFIG.sizePx;
+          state.y = r.top - CONFIG.heightPx;
         }
       } else {
         state.y = floorY;
       }
 
-      if (state.name === 'walk' || state.name === 'run') {
-        state.x += state.vx * dt;
-        if (state.x <= 0) { state.x = 0; state.vx = Math.abs(state.vx); state.targetYaw = 1.45; }
-        else if (state.x >= maxX) { state.x = maxX; state.vx = -Math.abs(state.vx); state.targetYaw = -1.45; }
+      // Плавный кошачий разгон и трение лап
+      const rate = Math.abs(state.targetVx) > Math.abs(state.vx) ? CONFIG.accel : CONFIG.friction;
+      if (state.vx < state.targetVx) state.vx = Math.min(state.targetVx, state.vx + rate * dt);
+      else if (state.vx > state.targetVx) state.vx = Math.max(state.targetVx, state.vx - rate * dt);
+
+      state.x += state.vx * dt;
+      if (state.x <= 0) {
+        state.x = 0; state.vx = Math.abs(state.vx) * 0.6; state.targetVx = Math.abs(state.targetVx); state.targetYaw = 1.45;
+      } else if (state.x >= maxX) {
+        state.x = maxX; state.vx = -Math.abs(state.vx) * 0.6; state.targetVx = -Math.abs(state.targetVx); state.targetYaw = -1.45;
       }
 
       if (state.timer <= 0) {
@@ -667,18 +667,15 @@
       }
     }
 
-    state.squashX += (1 - state.squashX) * Math.min(1, dt * 10);
-    state.squashY += (1 - state.squashY) * Math.min(1, dt * 10);
-    state.yaw += (state.targetYaw - state.yaw) * Math.min(1, dt * 7);
+    state.squashX += (1 - state.squashX) * Math.min(1, dt * 11);
+    state.squashY += (1 - state.squashY) * Math.min(1, dt * 11);
+    state.yaw += (state.targetYaw - state.yaw) * Math.min(1, dt * 8);
 
     if (modelRoot) {
       modelRoot.rotation.y = state.yaw;
-      for (const b of bones.backLegs) {
-        b.rotation.z = Math.max(-0.35, Math.min(0.35, b.rotation.z));
-      }
-      if (bones.head && state.name === 'idle') {
-        const dx = (state.pointerX - (state.x + CONFIG.sizePx * 0.5)) / 420;
-        bones.head.rotation.y = Math.max(-0.35, Math.min(0.35, bones.head.rotation.y * 0.9 + dx * 0.1));
+      if (headBone && state.name === 'idle') {
+        const dx = (state.pointerX - (state.x + CONFIG.widthPx * 0.5)) / 420;
+        headBone.rotation.y = Math.max(-0.35, Math.min(0.35, headBone.rotation.y * 0.9 + dx * 0.1));
       }
     }
 
