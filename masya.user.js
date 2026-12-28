@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.7
+// @version      1.0.8
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
@@ -33,7 +33,7 @@
     portalToken: '',
     deviceId: 'tab-a9',
 
-    sizePx: 280,         // размер холста (с запасом, чтобы лапы и хвост НИКОГДА не обрезались!)
+    sizePx: 225,         // размер холста (с запасом, чтобы лапы и хвост НИКОГДА не обрезались!)
     targetFps: 60,       // 60 (плавно) или 30 (Эко-режим)
     maxDpr: 2.0,
     enabled: true,
@@ -59,7 +59,9 @@
 
   CONFIG.enabled = Store.get('enabled', CONFIG.enabled);
   CONFIG.targetFps = Store.get('fps', CONFIG.targetFps);
-  CONFIG.glbUrl = Store.get('glbUrl', CONFIG.glbUrl);
+  // Всегда тянем актуальную версию модели с ?v=4 (если пользователь не задал другой домен)
+  const savedGlb = Store.get('glbUrl', '');
+  if (savedGlb && !savedGlb.includes('illyamozzh-droid/masya')) CONFIG.glbUrl = savedGlb;
 
   // =========================================================================
   // 2. SHADOW DOM: СЛОЙ КОШКИ + СЛОЙ ЦАРАПИН НА «СТЕКЛЕ»
@@ -299,6 +301,9 @@
         modelRoot.traverse((o) => {
           if (o.isMesh && o.material && o.material.map) {
             o.material.map.anisotropy = maxAniso;
+            o.material.map.minFilter = THREE.LinearFilter;
+            o.material.map.magFilter = THREE.LinearFilter;
+            o.material.map.generateMipmaps = false;
             o.material.map.needsUpdate = true;
           }
         });
