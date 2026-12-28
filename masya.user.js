@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Masya 3D — Living Cat Companion
 // @namespace    masya.companion.3d
-// @version      1.0.5
+// @version      1.0.6
 // @description  Настоящая 3D-кошка «Мася» (Scottish Highland Fold, 49 костей, Idle/Walk/Sleep) поверх всех сайтов с 4-й стеной, царапинами на стекле и порталом между устройствами.
 // @author       Masya Project
 // @match        *://*/*
@@ -28,14 +28,14 @@
   // 1. НАСТРОЙКИ
   // =========================================================================
   const CONFIG = {
-    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=2',
+    glbUrl: 'https://raw.githubusercontent.com/illyamozzh-droid/masya/main/masya_rigged_light.glb?v=3',
     portalWsUrl: '',
     portalToken: '',
     deviceId: 'tab-a9',
 
-    sizePx: 210,         // размер холста (с запасом, чтобы лапы и хвост НИКОГДА не обрезались!)
+    sizePx: 280,         // размер холста (с запасом, чтобы лапы и хвост НИКОГДА не обрезались!)
     targetFps: 60,       // 60 (плавно) или 30 (Эко-режим)
-    maxDpr: 1.5,
+    maxDpr: 2.0,
     enabled: true,
 
     gravity: 1450,
@@ -165,7 +165,7 @@
   function openCacheDb() {
     return new Promise((resolve) => {
       try {
-        const req = indexedDB.open('masya_3d_cache_v2', 1);
+        const req = indexedDB.open('masya_3d_cache_v3', 1);
         req.onupgradeneeded = () => req.result.createObjectStore('files');
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -212,7 +212,7 @@
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 10);
   // Камера дальше и смотрит ниже — все 4 лапы и хвост 100% внутри холста!
-  camera.position.set(0, 0.22, 2.28);
+  camera.position.set(0, 0.20, 1.78);
   camera.lookAt(0, -0.02, 0);
 
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -278,7 +278,7 @@
         box.getCenter(center);
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
         // Нормализация с запасом по краям (лапы и хвост не обрезаются)
-        const scale = 0.96 / maxDim;
+        const scale = 1.12 / maxDim;
         modelRoot.scale.setScalar(scale);
         modelRoot.position.set(
           -center.x * scale,
@@ -295,6 +295,13 @@
           }
         });
 
+        const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+        modelRoot.traverse((o) => {
+          if (o.isMesh && o.material && o.material.map) {
+            o.material.map.anisotropy = maxAniso;
+            o.material.map.needsUpdate = true;
+          }
+        });
         scene.add(modelRoot);
 
         mixer = new THREE.AnimationMixer(modelRoot);
